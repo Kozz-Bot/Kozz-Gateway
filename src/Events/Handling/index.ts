@@ -9,7 +9,7 @@ import * as eventForwarding from './forwardEvent';
 import * as panelModuleCommand from './panelModuleCommand';
 import * as panelProxySubscription from './panelProxySubscription';
 
-export const registerSocketEventHandlers = (socket: Socket) => {
+export const registerSocketEventHandlers = (socket: Socket, withPanel = true) => {
 	Object.entries({
 		...messageHandlers,
 		...proxyHandlers,
@@ -17,8 +17,7 @@ export const registerSocketEventHandlers = (socket: Socket) => {
 		...askingResourceHandlers,
 		...chatEvents,
 		...eventForwarding,
-		...panelModuleCommand,
-		...panelProxySubscription,
+		...(withPanel ? { ...panelModuleCommand, ...panelProxySubscription } : {}),
 	}).forEach(([evName, handler]) => {
 		socket.on(evName, handler(socket));
 	});

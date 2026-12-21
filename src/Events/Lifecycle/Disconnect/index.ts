@@ -1,34 +1,26 @@
-import { Introduction } from 'kozz-types';
 import { Socket } from 'socket.io';
-import { isBoundary, removeBoundary } from 'src/Boundaries';
-import { isHandler, removeHandler } from 'src/Handlers';
+import { removeBoundary } from 'src/Boundaries';
+import { removeHandler } from 'src/Handlers';
 import { removePanelSessions } from 'src/PanelSessions';
 import { removePanelProxySubscriptions } from 'src/PanelProxySubscriptions';
 import {
 	markBoundaryProxyOffline,
 	markSubscriberProxyOffline,
 } from 'src/Proxies';
-import { normalizeNamespace } from 'src/Entities';
+import { getEntityBySocketId } from 'src/Entities';
 
-export const addDisconnectHandlers = (
-	socket: Socket,
-	introduction: Introduction
-) => {
+export const addDisconnectHandlers = (socket: Socket) => {
 	socket.on('disconnecting', () => {
 		removePanelSessions(socket);
 		removePanelProxySubscriptions(socket);
-		if (isBoundary(introduction)) {
-			markBoundaryProxyOffline(
-				introduction.name,
-				normalizeNamespace(introduction.namespace)
-			);
+		// A reconnect can replace the registered socket before this one closes.
+		const entity = getEntityBySocketId(socket.id);
+		if (!entity) return;
+		if (entity.role === 'Boundary') {
+			markBoundaryProxyOffline(entity.name, entity.namespace);
 			removeBoundary(socket.id);
-		}
-		if (isHandler(introduction)) {
-			markSubscriberProxyOffline(
-				introduction.name,
-				normalizeNamespace(introduction.namespace)
-			);
+		} else {
+			markSubscriberProxyOffline(entity.name, entity.namespace);
 			removeHandler(socket.id);
 		}
 	});

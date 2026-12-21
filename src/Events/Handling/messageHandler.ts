@@ -10,12 +10,8 @@ import {
 	NewMessage,
 } from 'kozz-types';
 import { Socket } from 'socket.io';
-import {
-	getCommandAlias,
-	getCommandAliasTargetModule,
-	getHandlerByName,
-} from 'src/Handlers';
-import { parse } from 'src/Parser';
+import { getHandlerByName } from 'src/Handlers';
+import { resolveCommand } from './resolveCommand';
 import { getBoundary, getBoundaryByName } from 'src/Boundaries';
 import { getPanelSessionSocket } from 'src/PanelSessions';
 import { useProxy } from 'src/Proxies';
@@ -45,36 +41,6 @@ const populateMessagePayload = (
 	return newMessage;
 };
 
-const appendImmediateArg = (
-	targetImmediateArg: string | null | undefined,
-	incomingQuery: string
-) => {
-	const immediateArg = [targetImmediateArg || '', incomingQuery]
-		.map(value => value.trim())
-		.filter(Boolean)
-		.join(' ');
-
-	return immediateArg || null;
-};
-
-const mergeNamedArgs = (
-	targetNamedArgs: Record<string, string | number | boolean> | undefined,
-	incomingNamedArgs: Record<string, string | number | boolean> | null
-) => {
-	const namedArgs = {
-		...(targetNamedArgs || {}),
-		...(incomingNamedArgs || {}),
-	};
-
-	return Object.keys(namedArgs).length ? namedArgs : null;
-};
-
-const getQuery = (method: string, immediateArg: string | null) => {
-	return method !== 'default'
-		? `${method} ${immediateArg || ''}`.trim()
-		: immediateArg ?? '';
-};
-
 export const message = (socket: Socket) => (message: MessageReceived) => {
 	if (message.media || message.isViewOnce) console.info('[MediaTrace]', JSON.stringify({
 		at: new Date().toISOString(), component: 'gateway', stage: 'received', id: message.id,
@@ -94,36 +60,17 @@ export const message = (socket: Socket) => (message: MessageReceived) => {
 		// against the boundary's own menu may enter normal command routing.
 		const interaction = newMessage.interactiveResponse;
 		if (interaction && (interaction.status !== 'accepted' || !interaction.command)) return;
-		const command = parse(interaction?.command
+		const command = resolveCommand(interaction?.command
 			? interaction.command.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
-			: newMessage.santizedBody ?? newMessage.body);
-		if (command.isError) {
-			return;
-		}
-		const { module, method, immediateArg, namedArgs, query } = command.result;
-		const alias = getCommandAlias(module, newMessage.namespace);
-		const target = alias?.alias.target;
-		const targetModule = alias ? getCommandAliasTargetModule(alias) : module;
-		const targetMethod = target?.method || method;
-		const targetImmediateArg = target
-			? appendImmediateArg(target.immediateArg, query)
-			: immediateArg;
-		const targetNamedArgs = target
-			? mergeNamedArgs(target.namedArgs, namedArgs)
-			: namedArgs;
-		const targetQuery = getQuery(targetMethod, targetImmediateArg);
-		const handler = getHandlerByName(targetModule, newMessage.namespace);
-
+			: newMessage.santizedBody ?? newMessage.body, newMessage.namespace);
+		if (!command) return;
+		const handler = getHandlerByName(command.module, newMessage.namespace);
 		if (!handler) return;
 
 		const commandPayload: Command = {
-			module: targetModule,
-			method: targetMethod,
-			immediateArg: targetImmediateArg,
-			namedArgs: targetNamedArgs,
+			...command,
 			boundaryId: socket.id,
 			message: newMessage,
-			query: targetQuery,
 			boundaryName: boundary.name,
 			namespace: newMessage.namespace,
 			taggedContacts: newMessage.taggedContacts,

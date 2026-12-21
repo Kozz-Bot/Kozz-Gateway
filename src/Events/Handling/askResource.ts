@@ -2,6 +2,7 @@ import { AskResourcePayload, ProvideResourcePayload } from 'kozz-types';
 import { Socket } from 'socket.io';
 import { getBoundary, getBoundaryByName } from '../../Boundaries';
 import { getHandler, getHandlerByName } from '../../Handlers';
+import { resolveCommand } from './resolveCommand';
 import { getAllBoundaries, getAllHandlers } from './Getters';
 import { getAllProxies } from 'src/Proxies';
 import { getGatewayAdminSnapshot } from 'src/API/AdminSnapshot';
@@ -107,6 +108,12 @@ const askHandler = (payload: AskResourcePayload) => {
 const askGateway = (payload: AskResourcePayload) => {
 	const namespace = normalizeNamespace(payload.requester.namespace);
 	const response = (() => {
+		if (payload.request.resource === 'resolve_command') {
+			const body = payload.request.data?.body;
+			return typeof body === 'string' && body.length <= 16384
+				? resolveCommand(body, namespace)
+				: null;
+		}
 		if (payload.request.resource === 'all_boundaries') {
 			return getAllBoundaries(false, namespace);
 		}

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addBoundary, removeBoundary } from './Boundaries';
 import { getAllBoundaries } from './Events/Handling/Getters';
 import { ask_resource } from './Events/Handling/askResource';
+import { message, reply_with_text } from './Events/Handling/messageHandler';
 import {
 	addHandler,
 	getCommandAlias,
@@ -57,6 +58,60 @@ afterEach(() => {
 });
 
 describe('namespace isolation', () => {
+	it('routes identical commands and replies in a shared group to each namespace', () => {
+		const tenants = ['pilot-a', 'pilot-b'].map(namespace => {
+			const boundary = createSocket(`${namespace}-boundary`, 'boundary');
+			const handler = createSocket(`${namespace}-handler`, 'handler');
+			addBoundary(boundary as any, {
+				name: 'kozz-zapo',
+				namespace,
+				role: 'boundary',
+				platform: 'Baileys',
+				OS: 'linux',
+				signature: 'test',
+			});
+			addHandler(handler as any, {
+				name: 'ping',
+				namespace,
+				role: 'handler',
+				methods: ['default'],
+				signature: 'test',
+			});
+			return { namespace, boundary, handler };
+		});
+		const chatId = '123@g.us';
+		for (const { boundary } of tenants) {
+			message(boundary as any)({
+				id: 'same-message',
+				chatId,
+				to: chatId,
+				from: '11@lid',
+				body: '!ping',
+				santizedBody: '!ping',
+				taggedContacts: [],
+				messageType: 'TEXT',
+			} as any);
+		}
+		for (const { namespace, boundary, handler } of tenants) {
+			const commands = handler.emitted.filter(({ event }) => event === 'command');
+			expect(commands).toHaveLength(1);
+			expect(commands[0].payload).toMatchObject({
+				namespace,
+				boundaryId: boundary.id,
+				message: { id: 'same-message', chatId },
+			});
+			reply_with_text(handler as any)({
+				boundaryId: commands[0].payload.boundaryId,
+				chatId,
+				body: namespace,
+			} as any);
+		}
+		for (const { namespace, boundary } of tenants) {
+			const replies = boundary.emitted.filter(({ event }) => event === 'reply_with_text');
+			expect(replies.map(({ payload }) => payload.body)).toEqual([namespace]);
+		}
+	});
+
 	it('resolves handlers with the same name independently by namespace', () => {
 		const id = testId();
 		const tenantASocket = createSocket(`handler-a-${id}`, 'handler');
