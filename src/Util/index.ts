@@ -13,7 +13,11 @@ export const verifyPayload = (payload: Record<string, any>, signature?: string) 
 		throw 'Please generate a keypair using the script in the project "kozz-handler-maker" and copy the publickey to "keys/publickey.pem". Leve the key name as it is';
 	}
 
-	const isVerified = crypto.verify(
+	return verifyWithPublicKey(payload, signature, publicKey);
+};
+
+export const verifyWithPublicKey = (payload: object, signature: string, publicKey: string) => {
+	return crypto.verify(
 		'sha256',
 		Buffer.from(JSON.stringify(payload, undefined, '  ')),
 		{
@@ -22,8 +26,6 @@ export const verifyPayload = (payload: Record<string, any>, signature?: string) 
 		},
 		Buffer.from(signature, 'base64')
 	);
-
-	return isVerified;
 };
 
 type SignaturelessPayload<Payload extends Record<string, any>> = {

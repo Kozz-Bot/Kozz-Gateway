@@ -515,6 +515,7 @@ export const useProxy = (message: MessageReceivedByGateway) => {
 			subscriber: subscription.subscriber, connected: destinationEntity.socket.connected,
 			isViewOnce: message.isViewOnce, hasMedia: Boolean(message.media?.data),
 		}));
+		if (destinationEntity.socket.data?.canDeliver?.() === false) return;
 		destinationEntity.socket.emit('proxied_message', message);
 	});
 };

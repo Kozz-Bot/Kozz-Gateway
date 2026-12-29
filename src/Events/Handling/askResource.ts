@@ -36,7 +36,7 @@ export const ask_resource = (socket: Socket) => (payload: AskResourcePayload) =>
 		return askBoundary(scopedPayload);
 	}
 	if (scopedPayload.responder.type === 'Gateway') {
-		return askGateway(scopedPayload);
+		return askGateway(scopedPayload, Boolean(socket.data?.grant));
 	}
 };
 
@@ -62,6 +62,7 @@ export const reply_resource =
 			return;
 		}
 
+		if (destinationEntity?.socket.data?.canDeliver?.() === false) return;
 		destinationEntity?.socket.emit(`reply_resource/${payload.request.id}`, payload);
 	};
 
@@ -102,10 +103,11 @@ const askHandler = (payload: AskResourcePayload) => {
 		return;
 	}
 
+	if (handler.socket.data?.canDeliver?.() === false) return;
 	handler.socket.emit('ask_resource', payload);
 };
 
-const askGateway = (payload: AskResourcePayload) => {
+const askGateway = (payload: AskResourcePayload, managed: boolean) => {
 	const namespace = normalizeNamespace(payload.requester.namespace);
 	const response = (() => {
 		if (payload.request.resource === 'resolve_command') {
@@ -124,7 +126,8 @@ const askGateway = (payload: AskResourcePayload) => {
 			return getAllProxies(namespace);
 		}
 		if (payload.request.resource === 'gateway_status') {
-			return getGatewayAdminSnapshot(namespace).status;
+			const { status } = getGatewayAdminSnapshot(namespace);
+			return managed ? { ready: status.ready, counts: status.counts } : status;
 		}
 		if (payload.request.resource === 'gateway_entities') {
 			const { boundaries, handlers } = getGatewayAdminSnapshot(namespace);
@@ -146,7 +149,10 @@ const askGateway = (payload: AskResourcePayload) => {
 			return getGatewayAdminSnapshot(namespace).resources;
 		}
 		if (payload.request.resource === 'gateway_snapshot') {
-			return getGatewayAdminSnapshot(namespace);
+			const snapshot = getGatewayAdminSnapshot(namespace);
+			if (!managed) return snapshot;
+			const { ready, counts } = snapshot.status;
+			return { ...snapshot, status: { ready, counts } };
 		}
 	})();
 
@@ -166,6 +172,7 @@ const askGateway = (payload: AskResourcePayload) => {
 		response,
 	};
 
+	if (destinationEntity?.socket.data?.canDeliver?.() === false) return;
 	destinationEntity?.socket.emit(
 		`reply_resource/${payload.request.id}`,
 		responsePayload

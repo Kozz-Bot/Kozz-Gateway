@@ -96,6 +96,7 @@ export const forward_event =
 					console.log(
 						`[kozz-gw:${source}] forward event=${eventName} destination=handler:${handler.name}`
 					);
+					if (handler.handler.socket.data?.canDeliver?.() === false) return;
 					handler.handler.socket.emit('forwarded_event', {
 						eventName,
 						payload,

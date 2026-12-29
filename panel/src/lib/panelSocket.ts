@@ -53,6 +53,7 @@ export const createPanelSocket = (historyStore: HistoryStore) => {
 		emitStatus({ connected: false, connecting: true });
 		socket = io(socketOrigin, {
 			path: socketPath,
+			auth: { panelSignature: signature },
 		});
 
 		socket.on('connect', () => {
@@ -61,8 +62,9 @@ export const createPanelSocket = (historyStore: HistoryStore) => {
 				methods: [],
 				name: PANEL_NAME,
 				role: 'handler',
-				signature,
 			});
+		});
+		socket.on('introduction_ack', () => {
 			emitStatus({ connected: true, connecting: false });
 			addHistory({
 				type: 'auth',

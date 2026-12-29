@@ -1,3 +1,4 @@
+import { authenticateServices } from './Handshake';
 import { Server } from 'socket.io';
 import { registerSocketEventHandlers } from './Events/Handling';
 import keytar from 'keytar';
@@ -20,11 +21,13 @@ export const createServer = ({ bufferSizeInMB, port }: InitServerOptions) => {
 
 	const io = new Server(port, {
 		maxHttpBufferSize: megabyte * bufferSizeInMB,
+		connectTimeout: 5000,
 		cors: {
 			origin: '*',
 		},
 	});
 
+	authenticateServices(io,true);
 	io.on('connection', socket => {
 		registerSocketEventHandlers(socket);
 	});

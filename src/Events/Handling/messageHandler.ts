@@ -65,13 +65,16 @@ export const message = (socket: Socket) => (message: MessageReceived) => {
 			: newMessage.santizedBody ?? newMessage.body, newMessage.namespace);
 		if (!command) return;
 		const handler = getHandlerByName(command.module, newMessage.namespace);
-		if (!handler) return;
+		if (!handler || handler.socket.data?.canDeliver?.() === false) return;
+		if (handler.socket.data?.grant && (boundary.name !== handler.socket.data.grant.boundary ||
+			!handler.methods.some(m => m === command.method || m === 'fallback'))) return;
 
+		// The managed SDK exposes the same stable ZAPO name as a local gateway.
 		const commandPayload: Command = {
 			...command,
 			boundaryId: socket.id,
 			message: newMessage,
-			boundaryName: boundary.name,
+			boundaryName: handler.socket.data?.grant ? 'kozz-zapo' : boundary.name,
 			namespace: newMessage.namespace,
 			taggedContacts: newMessage.taggedContacts,
 		};
